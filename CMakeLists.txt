@@ -8,4 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(iwallet
     src/main.cpp
+    src/Input.cpp
 )
+
+target_include_directories(iwallet PRIVATE include)

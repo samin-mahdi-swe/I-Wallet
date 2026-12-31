@@ -1,11 +1,9 @@
 #include <iostream>
-#include <string>
+#include "Input.h"
 using namespace std;
 
 int main(){
-    string choice;
     while (true){
-
         cout << "\n========================================\n";
         cout << "              I-WALLET\n";
         cout << "       Smart Budget Management\n";
@@ -14,21 +12,14 @@ int main(){
         cout << "1. About I-Wallet\n";
         cout << "0. Exit\n";
 
-        cout << "\nEnter your choice: ";
+        auto choice = Input::readInt("\nEnter your choice: ", 0, 1);
 
-        if (!getline(cin, choice)){
+        if (!choice || *choice == 0){
             break;
         }
-
-        if (choice == "1"){
+        if (*choice == 1){
             cout << "\nI-Wallet is a personal budget management application.\n";
             cout << "It helps users track income, expenses and budgets.\n";
-        }
-        else if (choice == "0"){
-            break;
-        }
-        else{
-            cout << "\nInvalid choice! Please try again.\n";
         }
     }
 
