@@ -1,0 +1,11 @@
+BEGIN;
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+GRANT CONNECT ON DATABASE iwallet_dev TO iwallet_app;
+
+GRANT USAGE ON SCHEMA public TO iwallet_app;
+
+COMMIT;
