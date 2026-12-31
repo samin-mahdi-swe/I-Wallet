@@ -12,3 +12,14 @@ add_executable(iwallet
 )
 
 target_include_directories(iwallet PRIVATE include)
+
+enable_testing()
+
+add_executable(money_test
+    tests/MoneyTest.cpp
+    src/Input.cpp
+)
+
+target_include_directories(money_test PRIVATE include)
+
+add_test(NAME MoneyValidation COMMAND money_test)

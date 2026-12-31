@@ -3,12 +3,24 @@
 
 #include <optional>
 #include <string>
-class Input{
+
+using namespace std;
+
+class Input
+{
 public:
-    static std::optional<int> readInt(
-        const std::string& prompt,
+    static optional<int> readInt(
+        const string& prompt,
         int minimum,
         int maximum
+    );
+
+    static optional<long long> parseMoney(
+        const string& text
+    );
+
+    static optional<long long> readMoney(
+        const string& prompt
     );
 };
 
