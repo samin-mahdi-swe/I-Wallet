@@ -1,6 +1,7 @@
 #include <iostream>
 #include "Input.h"
 #include "Database.h"
+#include "User.h"
 
 using namespace std;
 
@@ -44,16 +45,20 @@ int main(){
         cout << "       Smart Budget Management\n";
         cout << "========================================\n";
 
-        cout << "1. About I-Wallet\n";
+        cout << "1. Register\n";
+        cout << "2. About I-Wallet\n";
         cout << "0. Exit\n";
 
-        auto choice = Input::readInt("\nEnter your choice: ", 0, 1);
+        auto choice = Input::readInt("\nEnter your choice: ", 0, 2);
 
         if(!choice || *choice == 0){
             break;
         }
 
         if(*choice == 1){
+            User::registerUser(db);
+        }
+        else if(*choice == 2){
             cout << "\nI-Wallet is a personal budget management application.\n";
             cout << "It helps users track income, expenses and budgets.\n";
         }

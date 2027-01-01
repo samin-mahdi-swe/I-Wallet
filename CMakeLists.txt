@@ -10,6 +10,7 @@ find_package(PostgreSQL REQUIRED)
 
 add_executable(iwallet
     src/main.cpp
+    src/User.cpp
     src/Database.cpp
     src/Input.cpp
 )
