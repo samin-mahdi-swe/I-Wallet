@@ -51,7 +51,7 @@ static bool queryOK(const QueryResult& result){
         cout << "Use at most 80 characters.\n";
     }
     else if(code == "23001" || code == "23503"){
-            cout << "This category is used by a transaction "
+            cout << "This category is used by a transaction or budget "
             << "and cannot be deleted.\n";
     }
     else{
