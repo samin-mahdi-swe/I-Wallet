@@ -4,6 +4,7 @@
 #include "User.h"
 #include "Category.h"
 #include "Transaction.h"
+#include "Budget.h"
 
 using namespace std;
 
@@ -24,10 +25,11 @@ void dashboard(Database& db, const User& user){
         cout << "3. Add Income\n";
         cout << "4. Add Expense\n";
         cout << "5. Transaction History\n";
-        cout << "6. Logout\n";
+        cout << "6. Monthly Budget\n";
+        cout << "7. Logout\n";
 
         auto choice = Input::readInt(
-            "Enter your choice: ", 1, 6
+            "Enter your choice: ", 1, 7
         );
 
         if(!choice){
@@ -60,9 +62,16 @@ void dashboard(Database& db, const User& user){
             continue;
         }
 
-        // Logout
+        // Monthly budget management
 
         if(*choice == 6){
+            Budget::menu(db, user);
+            continue;
+        }
+
+        // Logout
+
+        if(*choice == 7){
             cout << "Logged out successfully.\n";
             return;
         }

@@ -13,6 +13,7 @@ add_executable(iwallet
     src/User.cpp
     src/Category.cpp
     src/Transaction.cpp
+    src/Budget.cpp
     src/Database.cpp
     src/Input.cpp
 )
