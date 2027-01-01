@@ -13,7 +13,30 @@ int main(){
         return 1;
     }
 
-    cout << "Connected to iwallet_dev as iwallet_app.\n";
+    auto result = db.execute(
+        "SELECT current_database(), current_user, "
+        "EXISTS(SELECT 1 FROM pg_extension WHERE extname = $1)",
+        {"pgcrypto"}
+    );
+
+    if(!result || PQresultStatus(result.get()) != PGRES_TUPLES_OK ||
+       PQntuples(result.get()) != 1){
+        cerr << "Database check failed.\n";
+        return 1;
+    }
+
+    cout << "Database: " << PQgetvalue(result.get(), 0, 0) << '\n';
+
+    cout << "Role: " << PQgetvalue(result.get(), 0, 1) << '\n';
+
+    string installed = PQgetvalue(result.get(), 0, 2);
+
+    if(installed != "t"){
+        cerr << "pgcrypto is missing. Run sql/01_setup.sql as postgres.\n";
+        return 1;
+    }
+
+    cout << "pgcrypto: installed\n";
 
     while(true){
         cout << "\n========================================\n";
