@@ -13,7 +13,7 @@ void dashboard(Database& db, const User& user){
         cout << "\nWelcome, " << user.getName() << "!\n";
 
         cout << "1. View Profile\n";
-        cout << "2. View Categories\n";
+        cout << "2. Manage Categories\n";
         cout << "3. Logout\n";
 
         auto choice = Input::readInt("Enter your choice: ", 1, 3);
@@ -23,7 +23,7 @@ void dashboard(Database& db, const User& user){
         }
 
         if(*choice == 2){
-            Category::showAll(db, user);
+            Category::menu(db, user);
             continue;
         }
 

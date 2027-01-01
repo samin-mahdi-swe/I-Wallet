@@ -7,7 +7,7 @@ using namespace std;
 
 class Category{
 public:
-    static void showAll(Database& db, const User& user);
+    static void menu(Database& db, const User& user);
 };
 
 #endif
