@@ -2,6 +2,7 @@
 #include "Input.h"
 #include <iostream>
 #include <vector>
+#include <regex>
 
 using namespace std;
 
@@ -511,7 +512,7 @@ static void manageTransaction(
         "Transaction updated.\n");
 }
 
-// Transaction history
+// Transaction history with search and filtering
 
 void Transaction::showHistory(
     Database& db,
@@ -521,104 +522,294 @@ void Transaction::showHistory(
 
     long long pageOffset = 0;
 
+    // Search filters
+
+    string typeFilter;
+    string keyword;
+    string month;
+
+    // Validate month format
+
+    static const regex monthPattern(
+        R"([1-9][0-9]{3}-(0[1-9]|1[0-2]))"
+    );
+
     while(true){
 
-        // Retrieve transactions for the current user
+        // Retrieve matching transactions
 
         auto rows = db.execute(
             R"(
                 SELECT
-                    t."transactionId",t."transactionDate",t.type,c.name,
-                    t."amountPoisha" * 0.01,t.description,
-                    t.xmin::text
+                    t."transactionId",
+                    t."transactionDate",
+                    t.type,
+                    c.name,
+                    t."amountPoisha" * 0.01,
+                    t.description,
+                    t.xmin::text,
 
-                FROM public.transactions AS t
+                    COUNT(*) OVER (),
 
-                JOIN public.categories AS c
+                    SUM(
+                        CASE
+                            WHEN t.type = 'income'
+                            THEN t."amountPoisha"
+                            ELSE 0
+                        END
+                    ) OVER () * 0.01,
+
+                    SUM(
+                        CASE
+                            WHEN t.type = 'expense'
+                            THEN t."amountPoisha"
+                            ELSE 0
+                        END
+                    ) OVER () * 0.01
+
+                FROM public.transactions t
+
+                JOIN public.categories c
                     ON c.category_id = t.category_id
 
                 WHERE t.user_id = $1
+
+                  AND (
+                      $2 = ''
+                      OR t.type = $2
+                  )
+
+                  AND (
+                      $3 = ''
+
+                      OR strpos(
+                          lower(c.name),
+                          lower($3)
+                      ) > 0
+
+                      OR strpos(
+                          lower(t.description),
+                          lower($3)
+                      ) > 0
+                  )
+
+                  AND (
+                      $4 = ''
+
+                      OR (
+                          t."transactionDate" >=
+                              NULLIF($4, '')::date
+
+                          AND t."transactionDate" <
+                              NULLIF($4, '')::date
+                              + INTERVAL '1 month'
+                      )
+                  )
 
                 ORDER BY
                     t."transactionDate" DESC,
                     t."transactionId" DESC
 
-                LIMIT $2 OFFSET $3
+                LIMIT $5 OFFSET $6
             )",
 
             {
                 to_string(user.getId()),
+                typeFilter,
+                keyword,
+                month.empty() ? "" : month + "-01",
                 to_string(pageSize + 1),
                 to_string(pageOffset)
             }
         );
 
-        // Check database response
+        // Validate database response
 
         if(!rows ||
            PQresultStatus(rows.get()) != PGRES_TUPLES_OK){
 
             cerr << "Could not load transaction history.\n";
-
             return;
         }
 
-        int rowCount = PQntuples(rows.get());
+        auto data = rows.get();
 
-        // Handle empty transaction history
+        int rowCount = PQntuples(data);
 
-        if(rowCount == 0){
-            cout << "No transactions to show.\n";
-            return;
+        // Reset invalid page position
+
+        if(rowCount == 0 && pageOffset > 0){
+            pageOffset = 0;
+            continue;
         }
 
-        // Current page number
+        // Display page number
 
         cout << "\n=== TRANSACTION HISTORY | Page "
              << pageOffset / pageSize + 1
              << " ===\n";
 
-        // Displays transaction details
+        // Display active filters
+
+        cout << "Type: "
+             << (typeFilter.empty() ? "All" : typeFilter)
+
+             << " | Keyword: "
+             << (keyword.empty() ? "Any" : keyword)
+
+             << " | Month: "
+             << (month.empty() ? "All" : month)
+             << '\n';
+
+        // Handle empty results
+
+        if(rowCount == 0){
+
+            if(typeFilter.empty() &&
+               keyword.empty() &&
+               month.empty()){
+
+                cout << "No transactions to show.\n";
+                return;
+            }
+
+            cout << "No matches. "
+                 << "Use 4 to search again or 5 to clear.\n";
+        }
+
+        // Display matching transaction summary
+
+        else{
+            cout << "Matches: "
+                 << PQgetvalue(data, 0, 7)
+
+                 << " | Income: Tk "
+                 << PQgetvalue(data, 0, 8)
+
+                 << " | Expenses: Tk "
+                 << PQgetvalue(data, 0, 9)
+
+                 << "\n\n";
+        }
+
+        // Display matching transactions
 
         for(int i = 0; i < rowCount && i < pageSize; i++){
 
-            cout << "#" << PQgetvalue(rows.get(), i, 0)
-                 << " | " << PQgetvalue(rows.get(), i, 1)
-                 << " | " << PQgetvalue(rows.get(), i, 2)
-                 << " | " << PQgetvalue(rows.get(), i, 3)
-                 << " | Tk " << PQgetvalue(rows.get(), i, 4)
+            cout << "#" << PQgetvalue(data, i, 0)
+                 << " | " << PQgetvalue(data, i, 1)
+                 << " | " << PQgetvalue(data, i, 2)
+                 << " | " << PQgetvalue(data, i, 3)
+                 << " | Tk " << PQgetvalue(data, i, 4)
                  << '\n';
 
-            // Displays the description if available
+            // Display description if available
 
-            if(!PQgetisnull(rows.get(), i, 5)){
+            if(!PQgetisnull(data, i, 5)){
                 cout << "  Note: "
-                     << PQgetvalue(rows.get(), i, 5)
+                     << PQgetvalue(data, i, 5)
                      << '\n';
             }
         }
 
-        // Page navigation
+        // Transaction history menu
 
         auto action = Input::readInt(
-            "1. Older  2. Newer  3. Manage  0. Back: ",
-            0,3
-);
+            "1. Older  2. Newer  3. Manage  4. Search  5. Clear  0. Back: ",
+            0,
+            5
+        );
 
         if(!action || *action == 0){
-    return;
-}
+            return;
+        }
+
+        // Search and filter transactions
+
+        if(*action == 4){
+
+            auto typeChoice = Input::readInt(
+                "0. All  1. Income  2. Expense: ",
+                0,
+                2
+            );
+
+            if(!typeChoice){
+                return;
+            }
+
+            typeFilter.clear();
+
+            if(*typeChoice == 1){
+                typeFilter = "income";
+            }
+            else if(*typeChoice == 2){
+                typeFilter = "expense";
+            }
+
+            // Read search keyword
+
+            cout << "Category or note (Enter for any): ";
+
+            if(!getline(cin, keyword)){
+                return;
+            }
+
+            // Read and validate month
+
+            while(true){
+                cout << "Month (YYYY-MM, Enter for all): ";
+
+                if(!getline(cin, month)){
+                    return;
+                }
+
+                if(month.empty() ||
+                   regex_match(month, monthPattern)){
+
+                    break;
+                }
+
+                cout << "Use a valid month like 2027-01.\n";
+            }
+
+            // Start filtered results from first page
+
+            pageOffset = 0;
+        }
+
+        // Clear all filters
+
+        else if(*action == 5){
+
+            typeFilter.clear();
+            keyword.clear();
+            month.clear();
+
+            pageOffset = 0;
+        }
 
         // Manage selected transaction
 
-        if(*action == 3){
-            manageTransaction(db, user, rows, pageSize);
-            return;
+        else if(*action == 3){
+
+            if(rowCount > 0){
+                manageTransaction(
+                    db,
+                    user,
+                    rows,
+                    pageSize
+                );
+
+                return;
+            }
+
+            cout << "No transaction selected.\n";
         }
 
         // Move to older transactions
 
-        if(*action == 1 && rowCount > pageSize){
+        else if(*action == 1 && rowCount > pageSize){
             pageOffset += pageSize;
         }
 
