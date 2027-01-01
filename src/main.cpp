@@ -5,6 +5,34 @@
 
 using namespace std;
 
+// Dashboard for logged-in users
+
+void dashboard(const User& user){
+    while(true){
+        cout << "\nWelcome, " << user.getName() << "!\n";
+
+        cout << "1. View Profile\n";
+        cout << "2. Logout\n";
+
+        auto choice = Input::readInt("Enter your choice: ", 1, 2);
+
+        if(!choice){
+            return;
+        }
+
+        if(*choice == 2){
+            cout << "Logged out successfully.\n";
+            return;
+        }
+
+        cout << "\n=== MY PROFILE ===\n";
+
+        cout << "User ID: " << user.getId() << '\n';
+        cout << "Full name: " << user.getName() << '\n';
+        cout << "Username: " << user.getUsername() << '\n';
+    }
+}
+
 int main(){
     Database db("dbname=iwallet_dev user=iwallet_app connect_timeout=5");
 
@@ -39,6 +67,8 @@ int main(){
 
     cout << "pgcrypto: installed\n";
 
+    // Welcome menu
+
     while(true){
         cout << "\n========================================\n";
         cout << "              I-WALLET\n";
@@ -46,10 +76,11 @@ int main(){
         cout << "========================================\n";
 
         cout << "1. Register\n";
-        cout << "2. About I-Wallet\n";
+        cout << "2. Login\n";
+        cout << "3. About I-Wallet\n";
         cout << "0. Exit\n";
 
-        auto choice = Input::readInt("\nEnter your choice: ", 0, 2);
+        auto choice = Input::readInt("\nEnter your choice: ", 0, 3);
 
         if(!choice || *choice == 0){
             break;
@@ -59,6 +90,13 @@ int main(){
             User::registerUser(db);
         }
         else if(*choice == 2){
+            auto user = User::login(db);
+
+            if(user){
+                dashboard(*user);
+            }
+        }
+        else if(*choice == 3){
             cout << "\nI-Wallet is a personal budget management application.\n";
             cout << "It helps users track income, expenses and budgets.\n";
         }

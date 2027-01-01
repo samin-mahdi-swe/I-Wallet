@@ -97,10 +97,18 @@ while(true){
         return;
     }
 
-    if(password.length() < 8){
-        cout << "Password must be at least 8 characters.\n";
-        continue;
+    size_t characters = 0;
+
+for(unsigned char ch : password){
+    if((ch & 0xC0) != 0x80){
+        ++characters;
     }
+}
+
+if(characters < 8){
+    cout << "Password must be at least 8 characters.\n";
+    continue;
+}
 
     if(password.length() > 72){
         cout << "Password cannot exceed 72 characters.\n";
@@ -160,4 +168,49 @@ while(true){
     }
 
     cout << "Account created successfully!\n";
+}
+
+optional<User> User::login(Database& db){
+    string username, password;
+
+    cout << "\n=== LOGIN ===\n";
+
+    cout << "Username: ";
+
+    if(!getline(cin, username)){
+        return nullopt;
+    }
+
+    if(!readPassword("Password: ", password)){
+        cerr << "Password input failed.\n";
+        return nullopt;
+    }
+
+    if(password.empty() || password.size() > 72){
+        cout << "Invalid username or password.\n";
+        return nullopt;
+    }
+
+    auto result = db.execute(
+        "SELECT user_id, name, username FROM public.users "
+        "WHERE lower(username) = lower($1) "
+        "AND password_hash = crypt($2, password_hash)",
+        {username, password}
+    );
+
+    if(!result || PQresultStatus(result.get()) != PGRES_TUPLES_OK){
+        cerr << "Login failed. Check the database connection.\n";
+        return nullopt;
+    }
+
+    if(PQntuples(result.get()) != 1){
+        cout << "Invalid username or password.\n";
+        return nullopt;
+    }
+
+    return User(
+        stoll(PQgetvalue(result.get(), 0, 0)),
+        PQgetvalue(result.get(), 0, 1),
+        PQgetvalue(result.get(), 0, 2)
+    );
 }
