@@ -2,25 +2,32 @@
 #include "Input.h"
 #include "Database.h"
 #include "User.h"
+#include "Category.h"
 
 using namespace std;
 
 // Dashboard for logged-in users
 
-void dashboard(const User& user){
+void dashboard(Database& db, const User& user){
     while(true){
         cout << "\nWelcome, " << user.getName() << "!\n";
 
         cout << "1. View Profile\n";
-        cout << "2. Logout\n";
+        cout << "2. View Categories\n";
+        cout << "3. Logout\n";
 
-        auto choice = Input::readInt("Enter your choice: ", 1, 2);
+        auto choice = Input::readInt("Enter your choice: ", 1, 3);
 
         if(!choice){
             return;
         }
 
         if(*choice == 2){
+            Category::showAll(db, user);
+            continue;
+        }
+
+        if(*choice == 3){
             cout << "Logged out successfully.\n";
             return;
         }
@@ -93,7 +100,7 @@ int main(){
             auto user = User::login(db);
 
             if(user){
-                dashboard(*user);
+                dashboard(db,*user);
             }
         }
         else if(*choice == 3){
