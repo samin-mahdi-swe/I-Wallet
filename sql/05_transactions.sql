@@ -1,4 +1,4 @@
--- I-Wallet Transaction Management
+-- Transaction Management
 
 BEGIN;
 

@@ -1,4 +1,4 @@
--- I-Wallet Custom Category Management
+-- Custom Category Management
 
 BEGIN;
 

@@ -1,6 +1,7 @@
 #include "Transaction.h"
 #include "Input.h"
 #include <iostream>
+#include <vector>
 
 using namespace std;
 
@@ -277,6 +278,239 @@ void Transaction::showSummary(
          << "\n\n";
 }
 
+// Manage an existing transaction
+
+static void manageTransaction(
+    Database& db,
+    const User& user,
+    const QueryResult& rows,
+    int pageSize
+){
+    // Read transaction ID
+
+    cout << "Transaction ID on this page (0 = Cancel): ";
+
+    string transactionId;
+
+    if(!getline(cin, transactionId) || transactionId == "0"){
+        return;
+    }
+
+    // Find the selected transaction
+
+    int rowIndex = -1;
+
+    for(int i = 0; i < pageSize && i < PQntuples(rows.get()); i++){
+        if(transactionId == PQgetvalue(rows.get(), i, 0)){
+            rowIndex = i;
+            break;
+        }
+    }
+
+    if(rowIndex == -1){
+        cout << "That ID is not on this page.\n";
+        return;
+    }
+
+    // Retrieve transaction information
+
+    string userId = to_string(user.getId());
+
+    string type = PQgetvalue(rows.get(), rowIndex, 2);
+
+    string rowVersion = PQgetvalue(rows.get(), rowIndex, 6);
+
+    // Display selected transaction
+
+    cout << "#" << transactionId
+         << " | " << PQgetvalue(rows.get(), rowIndex, 1)
+         << " | " << type
+         << " | " << PQgetvalue(rows.get(), rowIndex, 3)
+         << " | Tk " << PQgetvalue(rows.get(), rowIndex, 4)
+         << "\nNote: " << PQgetvalue(rows.get(), rowIndex, 5)
+         << '\n';
+
+    // Transaction management menu
+
+    auto action = Input::readInt(
+        "1. Amount  2. Category  3. Description  4. Delete  0. Cancel: ",
+        0,
+        4
+    );
+
+    if(!action || *action == 0){
+        return;
+    }
+
+    vector<string> params = {
+        userId,
+        transactionId,
+        rowVersion
+    };
+
+    string sql;
+
+    // Update transaction amount
+
+    if(*action == 1){
+        auto amountPoisha = Input::readMoney(
+            "New amount in taka: "
+        );
+
+        if(!amountPoisha){
+            return;
+        }
+
+        sql = R"(UPDATE public.transactions SET "amountPoisha" = $4)";
+
+        params.push_back(to_string(*amountPoisha));
+    }
+
+    // Update transaction category
+
+    else if(*action == 2){
+        auto categories = db.execute(
+            "SELECT category_id, name FROM public.categories "
+            "WHERE user_id = $1 AND type = $2 "
+            "ORDER BY lower(name)",
+
+            {userId, type}
+        );
+
+        if(!categories ||
+           PQresultStatus(categories.get()) != PGRES_TUPLES_OK){
+
+            cerr << "Could not load categories.\n";
+            return;
+        }
+
+        int count = PQntuples(categories.get());
+
+        // Display available categories
+
+        for(int i = 0; i < count; i++){
+            cout << i + 1 << ". "
+                 << PQgetvalue(categories.get(), i, 1)
+                 << '\n';
+        }
+
+        auto choice = Input::readInt(
+            "New category (0 = Cancel): ",
+            0,
+            count
+        );
+
+        if(!choice || *choice == 0){
+            return;
+        }
+
+        int index = *choice - 1;
+
+        cout << "New category: "
+             << PQgetvalue(categories.get(), index, 1)
+             << '\n';
+
+        sql = "UPDATE public.transactions SET category_id = $4";
+
+        params.push_back(
+            PQgetvalue(categories.get(), index, 0)
+        );
+    }
+
+    // Update transaction description
+
+    else if(*action == 3){
+        cout << "New description (Enter to clear, max 200 characters): ";
+
+        string description;
+
+        if(!getline(cin, description)){
+            return;
+        }
+
+        sql = "UPDATE public.transactions "
+              "SET description = NULLIF($4, '')";
+
+        params.push_back(description);
+    }
+
+    // Delete transaction
+
+    else{
+        sql = "DELETE FROM public.transactions";
+    }
+
+    // Confirm changes
+
+    bool deleting = *action == 4;
+
+    cout << (deleting ? "Permanently delete #" : "Save changes to #")
+         << transactionId << "? (y/n): ";
+
+    string answer;
+
+    if(!getline(cin, answer) ||
+       (answer != "y" && answer != "Y")){
+
+        cout << "Cancelled. No changes made.\n";
+        return;
+    }
+
+    // Verify ownership and transaction version
+
+    sql += R"(
+        WHERE user_id = $1
+          AND "transactionId" = $2
+          AND xmin::text = $3
+
+        RETURNING "transactionId"
+    )";
+
+    auto result = db.execute(sql, params);
+
+    // Handle database errors
+
+    if(!result ||
+       PQresultStatus(result.get()) != PGRES_TUPLES_OK){
+
+        const char* code = result ?
+            PQresultErrorField(
+                result.get(),
+                PG_DIAG_SQLSTATE
+            ) : nullptr;
+
+        if(code && string(code) == "22001"){
+            cout << "Description exceeds 200 characters. "
+                 << "No changes made.\n";
+        }
+        else if(code && string(code) == "42501"){
+            cerr << "Permission denied. "
+                 << "Check sql/06_transactionPermissions.sql.\n";
+        }
+        else{
+            cerr << "Could not confirm the change. "
+                 << "Check history before retrying.\n";
+        }
+
+        return;
+    }
+
+    // Check whether the transaction was modified elsewhere
+
+    if(PQntuples(result.get()) == 0){
+        cout << "Transaction changed or disappeared. "
+             << "Reopen history.\n";
+
+        return;
+    }
+
+    // Display success message
+
+    cout << (deleting ?
+        "Transaction deleted.\n" :
+        "Transaction updated.\n");
+}
+
 // Transaction history
 
 void Transaction::showHistory(
@@ -294,12 +528,9 @@ void Transaction::showHistory(
         auto rows = db.execute(
             R"(
                 SELECT
-                    t."transactionId",
-                    t."transactionDate",
-                    t.type,
-                    c.name,
-                    t."amountPoisha" * 0.01,
-                    t.description
+                    t."transactionId",t."transactionDate",t.type,c.name,
+                    t."amountPoisha" * 0.01,t.description,
+                    t.xmin::text
 
                 FROM public.transactions AS t
 
@@ -370,12 +601,18 @@ void Transaction::showHistory(
         // Page navigation
 
         auto action = Input::readInt(
-            "1. Older  2. Newer  0. Back: ",
-            0,
-            2
-        );
+            "1. Older  2. Newer  3. Manage  0. Back: ",
+            0,3
+);
 
         if(!action || *action == 0){
+    return;
+}
+
+        // Manage selected transaction
+
+        if(*action == 3){
+            manageTransaction(db, user, rows, pageSize);
             return;
         }
 

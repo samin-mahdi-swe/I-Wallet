@@ -1,4 +1,4 @@
--- I-Wallet Category Management
+-- Category Management
 
 BEGIN;
 
