@@ -8,6 +8,16 @@ using namespace std;
 
 class Transaction{
 public:
+    static void showSummary(
+        Database& db,
+        const User& user
+    );
+
+    static void showHistory(
+        Database& db,
+        const User& user
+    );
+
     static void add(
         Database& db,
         const User& user,

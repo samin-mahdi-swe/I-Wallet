@@ -13,14 +13,21 @@ void dashboard(Database& db, const User& user){
     while(true){
         cout << "\nWelcome, " << user.getName() << "!\n";
 
+        // Display financial summary
+
+        Transaction::showSummary(db, user);
+
+        // Dashboard menu
+
         cout << "1. View Profile\n";
         cout << "2. Manage Categories\n";
         cout << "3. Add Income\n";
         cout << "4. Add Expense\n";
-        cout << "5. Logout\n";
+        cout << "5. Transaction History\n";
+        cout << "6. Logout\n";
 
         auto choice = Input::readInt(
-            "Enter your choice: ", 1, 5
+            "Enter your choice: ", 1, 6
         );
 
         if(!choice){
@@ -46,9 +53,16 @@ void dashboard(Database& db, const User& user){
             continue;
         }
 
-        // Logout
+        // Transaction history
 
         if(*choice == 5){
+            Transaction::showHistory(db, user);
+            continue;
+        }
+
+        // Logout
+
+        if(*choice == 6){
             cout << "Logged out successfully.\n";
             return;
         }

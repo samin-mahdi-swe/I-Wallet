@@ -10,7 +10,9 @@ void Transaction::add(
     Database& db,
     const User& user,
     const string& type
-){
+)
+
+{
     string userId = to_string(user.getId());
 
     // Load categories belonging to the logged-in user
@@ -199,11 +201,200 @@ void Transaction::add(
         return;
     }
 
-    // Display successful transaction details
+    // Successful transaction details
 
     cout << "Transaction saved. ID: "
          << PQgetvalue(result.get(), 0, 0)
          << " | Date: "
          << PQgetvalue(result.get(), 0, 1)
          << '\n';
+}
+
+// Financial summary
+
+void Transaction::showSummary(
+    Database& db,
+    const User& user
+){
+    auto totals = db.execute(
+        R"(
+            WITH totals AS (
+                SELECT
+                    COALESCE(
+                        SUM("amountPoisha")
+                        FILTER (WHERE type = 'income'),
+                        0
+                    ) AS income,
+
+                    COALESCE(
+                        SUM("amountPoisha")
+                        FILTER (WHERE type = 'expense'),
+                        0
+                    ) AS expenses
+
+                FROM public.transactions
+
+                WHERE user_id = $1
+            )
+
+            SELECT
+                income * 0.01,
+                expenses * 0.01,
+                (income - expenses) * 0.01
+
+            FROM totals
+        )",
+
+        {to_string(user.getId())}
+    );
+
+    // Check database response
+
+    if(!totals ||
+       PQresultStatus(totals.get()) != PGRES_TUPLES_OK ||
+       PQntuples(totals.get()) != 1){
+
+        cerr << "Financial summary unavailable. "
+             << "Check the transactions table.\n";
+
+        return;
+    }
+
+    // Financial information
+
+    cout << "\n=== FINANCIAL SUMMARY (ALL TIME) ===\n";
+
+    cout << "Total income    : Tk "
+         << PQgetvalue(totals.get(), 0, 0)
+         << '\n';
+
+    cout << "Total expenses  : Tk "
+         << PQgetvalue(totals.get(), 0, 1)
+         << '\n';
+
+    cout << "Current balance : Tk "
+         << PQgetvalue(totals.get(), 0, 2)
+         << "\n\n";
+}
+
+// Transaction history
+
+void Transaction::showHistory(
+    Database& db,
+    const User& user
+){
+    const int pageSize = 10;
+
+    long long pageOffset = 0;
+
+    while(true){
+
+        // Retrieve transactions for the current user
+
+        auto rows = db.execute(
+            R"(
+                SELECT
+                    t."transactionId",
+                    t."transactionDate",
+                    t.type,
+                    c.name,
+                    t."amountPoisha" * 0.01,
+                    t.description
+
+                FROM public.transactions AS t
+
+                JOIN public.categories AS c
+                    ON c.category_id = t.category_id
+
+                WHERE t.user_id = $1
+
+                ORDER BY
+                    t."transactionDate" DESC,
+                    t."transactionId" DESC
+
+                LIMIT $2 OFFSET $3
+            )",
+
+            {
+                to_string(user.getId()),
+                to_string(pageSize + 1),
+                to_string(pageOffset)
+            }
+        );
+
+        // Check database response
+
+        if(!rows ||
+           PQresultStatus(rows.get()) != PGRES_TUPLES_OK){
+
+            cerr << "Could not load transaction history.\n";
+
+            return;
+        }
+
+        int rowCount = PQntuples(rows.get());
+
+        // Handle empty transaction history
+
+        if(rowCount == 0){
+            cout << "No transactions to show.\n";
+            return;
+        }
+
+        // Current page number
+
+        cout << "\n=== TRANSACTION HISTORY | Page "
+             << pageOffset / pageSize + 1
+             << " ===\n";
+
+        // Displays transaction details
+
+        for(int i = 0; i < rowCount && i < pageSize; i++){
+
+            cout << "#" << PQgetvalue(rows.get(), i, 0)
+                 << " | " << PQgetvalue(rows.get(), i, 1)
+                 << " | " << PQgetvalue(rows.get(), i, 2)
+                 << " | " << PQgetvalue(rows.get(), i, 3)
+                 << " | Tk " << PQgetvalue(rows.get(), i, 4)
+                 << '\n';
+
+            // Displays the description if available
+
+            if(!PQgetisnull(rows.get(), i, 5)){
+                cout << "  Note: "
+                     << PQgetvalue(rows.get(), i, 5)
+                     << '\n';
+            }
+        }
+
+        // Page navigation
+
+        auto action = Input::readInt(
+            "1. Older  2. Newer  0. Back: ",
+            0,
+            2
+        );
+
+        if(!action || *action == 0){
+            return;
+        }
+
+        // Move to older transactions
+
+        if(*action == 1 && rowCount > pageSize){
+            pageOffset += pageSize;
+        }
+
+        // Move to newer transactions
+
+        else if(*action == 2 && pageOffset > 0){
+            pageOffset -= pageSize;
+        }
+
+        // Handle page boundaries
+
+        else{
+            cout << "No more transactions in that direction.\n";
+        }
+    }
 }
