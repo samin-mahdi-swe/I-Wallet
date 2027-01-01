@@ -3,6 +3,7 @@
 #include "Database.h"
 #include "User.h"
 #include "Category.h"
+#include "Transaction.h"
 
 using namespace std;
 
@@ -14,23 +15,45 @@ void dashboard(Database& db, const User& user){
 
         cout << "1. View Profile\n";
         cout << "2. Manage Categories\n";
-        cout << "3. Logout\n";
+        cout << "3. Add Income\n";
+        cout << "4. Add Expense\n";
+        cout << "5. Logout\n";
 
-        auto choice = Input::readInt("Enter your choice: ", 1, 3);
+        auto choice = Input::readInt(
+            "Enter your choice: ", 1, 5
+        );
 
         if(!choice){
             return;
         }
+
+        // Category management
 
         if(*choice == 2){
             Category::menu(db, user);
             continue;
         }
 
-        if(*choice == 3){
+        // Add income or expense
+
+        if(*choice == 3 || *choice == 4){
+            Transaction::add(
+                db,
+                user,
+                *choice == 3 ? "income" : "expense"
+            );
+
+            continue;
+        }
+
+        // Logout
+
+        if(*choice == 5){
             cout << "Logged out successfully.\n";
             return;
         }
+
+        // View profile
 
         cout << "\n=== MY PROFILE ===\n";
 

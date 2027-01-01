@@ -50,8 +50,9 @@ static bool queryOK(const QueryResult& result){
     else if(code == "22001"){
         cout << "Use at most 80 characters.\n";
     }
-    else if(code == "23503"){
-        cout << "A related record prevents this change.\n";
+    else if(code == "23001" || code == "23503"){
+            cout << "This category is used by a transaction "
+            << "and cannot be deleted.\n";
     }
     else{
         cerr << "Category query failed. Check the database setup.\n";
