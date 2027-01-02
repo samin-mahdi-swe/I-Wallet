@@ -3,18 +3,79 @@
 #include <iostream>
 #include <vector>
 #include <regex>
+#include <optional>
 
 using namespace std;
+
+// Read and validate transaction date
+
+static optional<string> readTransactionDate(Database& db){
+
+    auto result = db.execute(
+        "SELECT to_char(CURRENT_DATE, 'YYYY-MM-DD')"
+    );
+
+    if(!result ||
+       PQresultStatus(result.get()) != PGRES_TUPLES_OK ||
+       PQntuples(result.get()) != 1){
+
+        cerr << "Could not retrieve the current date.\n";
+
+        return nullopt;
+    }
+
+    string currentDate = PQgetvalue(
+        result.get(),
+        0,
+        0
+    );
+
+    while(true){
+
+        cout << "Transaction date "
+             << "(YYYY-MM-DD, Enter = "
+             << currentDate
+             << ", 0 = Cancel): ";
+
+        string transactionDate;
+
+        if(!getline(cin, transactionDate)){
+            return nullopt;
+        }
+
+        if(transactionDate == "0"){
+            return nullopt;
+        }
+
+        if(transactionDate.empty()){
+            return currentDate;
+        }
+
+        if(!Input::isValidDate(transactionDate)){
+            cout << "Invalid date. "
+                 << "Use YYYY-MM-DD format.\n";
+
+            continue;
+        }
+
+        // Prevent future transactions
+
+        if(transactionDate > currentDate){
+            cout << "Transaction date cannot be "
+                 << "in the future.\n";
+
+            continue;
+        }
+
+        return transactionDate;
+    }
+}
 
 // Add an income or expense transaction
 
 void Transaction::add(
     Database& db,
-    const User& user,
-    const string& type
-)
-
-{
+    const User& user,const string& type){
     string userId = to_string(user.getId());
 
     // Load categories belonging to the logged-in user
@@ -76,7 +137,7 @@ void Transaction::add(
         1
     );
 
-    // Read transaction amount
+    // Read transaction amount and date
 
     auto amountPoisha = Input::readMoney(
         "Amount in taka: "
@@ -86,7 +147,11 @@ void Transaction::add(
         return;
     }
 
-    // Read optional description
+    auto transactionDate = readTransactionDate(db);
+
+    if(!transactionDate){
+        return;
+    }
 
     cout << "Description (optional, max 200 characters): ";
 
@@ -100,12 +165,15 @@ void Transaction::add(
 
     long long poisha = *amountPoisha % 100;
 
-    cout << type << " | " << categoryName << " | Tk "
+    cout << type << " | "
+         << categoryName << " | Tk "
          << *amountPoisha / 100 << '.'
          << (poisha < 10 ? "0" : "")
-         << poisha
-         << "\nSave transaction? (y/n): ";
+         << poisha << '\n';
 
+    cout << "Date: " << *transactionDate << '\n';
+    cout << "Save transaction? (y/n): ";
+    
     // Confirm transaction
 
     string answer;
@@ -117,7 +185,7 @@ void Transaction::add(
         return;
     }
 
-    // Save transaction into PostgreSQL
+    // Save transaction into database
 
     auto result = db.execute(
         R"(
@@ -127,7 +195,8 @@ void Transaction::add(
                     category_id,
                     type,
                     "amountPoisha",
-                    description
+                    description,
+                    "transactionDate"
                 )
 
             SELECT
@@ -135,7 +204,8 @@ void Transaction::add(
                 category_id,
                 type,
                 $4::bigint,
-                NULLIF($5, '')
+                NULLIF($5, ''),
+                $7::date
 
             FROM public.categories
 
@@ -153,7 +223,8 @@ void Transaction::add(
             type,
             to_string(*amountPoisha),
             description,
-            categoryName
+            categoryName,
+            *transactionDate
         }
     );
 
@@ -283,10 +354,9 @@ void Transaction::showSummary(
 
 static void manageTransaction(
     Database& db,
-    const User& user,
-    const QueryResult& rows,
-    int pageSize
-){
+    const User& user,const QueryResult& rows,
+    int pageSize){
+
     // Read transaction ID
 
     cout << "Transaction ID on this page (0 = Cancel): ";
@@ -334,9 +404,9 @@ static void manageTransaction(
     // Transaction management menu
 
     auto action = Input::readInt(
-        "1. Amount  2. Category  3. Description  4. Delete  0. Cancel: ",
+        "1. Amount  2. Category  3. Description  4. Delete  5. Date  0. Cancel: ",
         0,
-        4
+        5
     );
 
     if(!action || *action == 0){
@@ -435,10 +505,36 @@ static void manageTransaction(
         params.push_back(description);
     }
 
+// Update transaction date
+
+    else if (*action == 5){
+
+        auto transactionDate = readTransactionDate(db);
+
+        if (!transactionDate){
+            return;
+        }
+
+        cout << "New date: "
+             << *transactionDate
+             << '\n';
+
+        sql = R"(
+        UPDATE public.transactions
+        SET "transactionDate" = $4::date
+    )";
+
+        params.push_back(*transactionDate);
+    }
+
     // Delete transaction
 
-    else{
+    else if (*action == 4){
         sql = "DELETE FROM public.transactions";
+    }
+
+    else{
+        return;
     }
 
     // Confirm changes

@@ -4,7 +4,7 @@
 using namespace std;
 
 int main(){
-    // For valid monetary amounts
+    // For valid amounts
     if (Input::parseMoney("120") != 12000 ||
         Input::parseMoney("12.5") != 1250 ||
         Input::parseMoney("0.01") != 1 ||
@@ -14,7 +14,7 @@ int main(){
         return 1;
     }
 
-    // For invalid monetary amounts
+    // For invalid
     for (string text : {
         "",
         "0",
@@ -34,7 +34,7 @@ int main(){
         }
     }
 
-    cout << "All 14 money checks passed.\n";
+    cout << "All money checks passed.\n";
 
     return 0;
 }
