@@ -22,6 +22,10 @@ public:
     static optional<long long> readMoney(
         const string& prompt
     );
+
+    static bool isValidDate(
+        const string& date
+    );
 };
 
 #endif
